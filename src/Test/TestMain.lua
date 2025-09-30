@@ -15,6 +15,7 @@ function runTests()
 end
 
 function onDrop()
+    printToAll("gonna drop!")
     Wait.condition(runTests, function()
         return self.resting
     end)
