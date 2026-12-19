@@ -10,23 +10,21 @@ function Emitter:init()
 end
 
 function Emitter:emit(...)
-    -- Convert each argument to string and expand tabs
-    local tabWidth = 8 -- Standard console tab width
-    for _, arg in ipairs({ ... }) do
-        local str = tostring(arg)
-        -- Replace tabs with spaces, preserving alignment
-        str = str:gsub("\t", function()
-            local pos = #self.buffer % tabWidth
-            return string.rep(" ", tabWidth - pos)
-        end)
-        self.buffer = self.buffer .. str
-    end
-
-    if self.buffer:find("\n") then
-        for line in self.buffer:gmatch("([^\n]*)\n") do
-            self:flush(line)
+    -- Expand tabs relative to the current line, including earlier writes.
+    for i = 1, select("#", ...) do
+        local text = tostring(select(i, ...))
+        local start = 1
+        for pos, separator in text:gmatch("()([\t\n])") do
+            self.buffer = self.buffer .. text:sub(start, pos - 1)
+            if separator == "\n" then
+                self:flush(self.buffer)
+                self.buffer = ""
+            else
+                self.buffer = self.buffer .. string.rep(" ", 8 - #self.buffer % 8)
+            end
+            start = pos + 1
         end
-        self.buffer = self.buffer:match("\n(.*)$") or ""
+        self.buffer = self.buffer .. text:sub(start)
     end
 end
 
@@ -40,29 +38,18 @@ end
 -- Export Emitter globally so other modules can use it
 _G.Emitter = Emitter
 
--- Create a global output emitter for print/io
+-- Buffer stdout independently of the host or project print function.
 local stdoutEmitter = setmetatable({}, { __index = Emitter })
 stdoutEmitter:init()
 stdoutEmitter.flush = function(_, line)
     printToAll(line)
 end
 
--- Replace global print with Emitter-based version
-_G.print = function(...)
-    for i, arg in ipairs({ ... }) do
-        if i > 1 then stdoutEmitter:emit("\t") end
-        stdoutEmitter:emit(tostring(arg))
-    end
-    stdoutEmitter:emit("\n")
-end
-
 -- Replace io.stdout with Emitter-based version
 io = io or {}
 io.stdout = {}
 io.stdout.write = function(_, ...)
-    for _, arg in ipairs({ ... }) do
-        stdoutEmitter:emit(tostring(arg))
-    end
+    stdoutEmitter:emit(...)
 end
 
 io.stdout.flush = function() end
