@@ -49,3 +49,11 @@ local read, cancel = output.ExternalOutput.arm(output, runId, suite, scope)
 ```
 
 Run `lua external_output_test.lua` from this repository with Lua 5.2.
+
+## Independent suite callbacks
+
+After registering tests, use `beginTests, readSuite = lu.externalSuite("Global", "global", Global)`
+in Global or `lu.externalSuite("Checker", self.getGUID(), self)` on an object.
+Call `beginTests(runId, filter)` with an optional literal substring, then poll
+`readSuite(runId, suiteName)`. Records include the port's `frameworkVersion`
+and echo a nonempty `filter`. The protocol remains at version 1.

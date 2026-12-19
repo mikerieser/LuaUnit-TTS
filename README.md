@@ -6,6 +6,38 @@ A drop-in port and extension of [LuaUnit](https://github.com/bluebird75/luaunit)
 
 ---
 
+## Automated runs and version checks
+
+After registering your tests, expose one independent suite per script.
+Use the matching line for each scope.
+
+```lua
+-- Global
+beginTests, readSuite = lu.externalSuite("Global", "global", Global)
+-- Object
+beginTests, readSuite = lu.externalSuite("Checker", self.getGUID(), self)
+```
+
+Call `beginTests(runId, optionalFilter)` once. Poll `readSuite(runId, suiteName)`
+until completion. Filters match literal substrings of qualified test names.
+Keep callback names clear of the `test` prefix to avoid test discovery.
+
+`lu.TTS_VERSION` identifies the running port. ExternalOutput reports it as
+`frameworkVersion` independently of protocol `version` and upstream LuaUnit.
+The runner can compare this with [VERSION](VERSION) using `ttr --check-updates`.
+The runner makes this request from Node whenever you pass the flag.
+
+For development inside TTS, call `lu.checkForUpdates()` once in the Global
+script's `onLoad`. This asynchronous check contacts raw.githubusercontent.com
+and may prompt for network access. It prints a warning for a newer version or
+an unavailable check. Pass a function to handle warnings instead of `print`.
+Neither check affects test results. Use either check independently. The
+Workshop demo makes no update request by default.
+
+When releasing,
+update both VERSION and the constant in luaunit_tts_output.lua, then run
+`lua external_output_test.lua` to verify they agree.
+
 ## Try the Steam Workshop demo
 
 [LuaUnit-TTS on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3488443936) (Workshop ID `3488443936`)

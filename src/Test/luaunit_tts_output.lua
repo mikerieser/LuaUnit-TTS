@@ -15,6 +15,8 @@ local M = require("Test.luaunit")
     * colors: color scheme for all outputs (default: see below) can easily be overridden by the user.
     * yieldFrequency: (default: 10) number of tests between each coroutine.yield
 ]]
+M.TTS_VERSION = "2.0.0"
+
 --- @class TTSOutput: genericOutput
 TTSOutput = {
     chat = { format = "TAP", verbosity = M.VERBOSITY_VERBOSE },
@@ -221,7 +223,7 @@ function ResultStore.new(runId, suite, scope)
     assert(type(scope) == "string" and scope ~= "", "missing scope")
     return {
         protocol = "luaunit-tts", version = 1, runId = runId,
-        suite = suite, scope = scope, status = "pending"
+        frameworkVersion = M.TTS_VERSION, suite = suite, scope = scope, status = "pending"
     }
 end
 
@@ -315,23 +317,6 @@ local function buildGridUI(originPos)
     }
     local ui = {
         {
-            tag = "Defaults",
-            attributes = {},
-            children = {
-                {
-                    tag = "Text",
-                    attributes = {
-                        alignment = "MiddleCenter",
-                        class = "title",
-                        color = "White",
-                        fontStyle = "Bold",
-                        resizeTextForBestFit = "true"
-                    },
-                    children = {},
-                }
-            },
-        },
-        {
             tag = "Panel",
             attributes = {
                 id = "TestStatus",
@@ -368,7 +353,8 @@ local function buildGridUI(originPos)
                         {
                             tag = "Text",
                             attributes = {
-                                class = "title",
+                                alignment = "MiddleCenter", color = "White",
+                                fontStyle = "Bold", resizeTextForBestFit = "true",
                                 preferredHeight = "80",
                                 text = "Test Progress"
                             }
@@ -477,7 +463,15 @@ function GridOutput:startSuite()
         })
     end
     
-    self.gridOwner.UI.setXmlTable(uiTable)
+    -- Keep the host's existing HUD and replace only the previous grid.
+    local ui = self.gridOwner.UI
+    local panels = ui.getXmlTable() or {}
+    for i = #panels, 1, -1 do
+        local attrs = panels[i].attributes
+        if attrs and attrs.id == "TestStatus" then table.remove(panels, i) end
+    end
+    table.insert(panels, uiTable[1])
+    ui.setXmlTable(panels)
 end
 
 function GridOutput:endTest(node)
