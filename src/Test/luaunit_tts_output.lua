@@ -350,7 +350,7 @@ local function buildGridUI(originPos)
                         width = "60",
                         height = "60",
                         position = "280 305 0", -- Adjusted for upper-right corner
-                        alignment = "UpperRight",
+                        alignment = "MiddleCenter",
                         color = "#DDDDDD",
                         fontStyle = "Bold",
                         textColor = "#FF2222",
