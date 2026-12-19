@@ -1,0 +1,16 @@
+Run Lua unit tests inside Tabletop Simulator. This interactive demo includes the scripts and needs no external runner or editor.
+
+Pick up a checker, drop it and wait for it to settle. Try one at a time.
+
+Red runs tests on the object and shows the grid on the checker.
+White runs Global tests and shows the grid on screen.
+Black runs Global tests and shows the grid on the checker.
+
+Click a square to inspect the result. Green means success, red means an assertion failed, orange means a runtime error and yellow means skipped. The demo includes one deliberate example of each non-passing result.
+
+For mod creators, LuaUnit-TTS supports coroutine-based tests, clickable grids, text, TAP and JSON summaries, and optional structured results for automation.
+
+Source code, setup and examples
+https://github.com/mikerieser/LuaUnit-TTS
+
+Based on LuaUnit by Philippe Fremy.

@@ -2,9 +2,18 @@
 
 A drop-in port and extension of [LuaUnit](https://github.com/bluebird75/luaunit) for Tabletop Simulator (TTS), supporting output to the chat window, system log, and an interactive test grid UI.
 
-**Goal:** Provide a fast, visual, developer-friendly unit test framework for TTS mods, fully compatible with upstream LuaUnit and idiomatic Lua best practices.
+**Goal:** Provide a fast, visual, developer-friendly unit test framework for TTS mods, based on LuaUnit and adapted to the TTS scripting environment.
 
 ---
+
+## Try the Steam Workshop demo
+
+[LuaUnit-TTS on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3488443936) (Workshop ID `3488443936`)
+
+Subscribe, load the demo in Tabletop Simulator and drop one checker at a
+time. Red runs object tests. White and black run Global tests, with the
+grid on screen for white and on the checker for black. Click a square to
+inspect the result. The failure, runtime error and skip are intentional.
 
 ## LuaUnit Features
 
@@ -612,7 +621,7 @@ If you opt for Approach 2, don't fall into the trap of asserting the same things
 ## Differences With Upstream LuaUnit
 
 * **No JUnit XML Output:** TTS does not support file I/O.
-* **No file output:** All output goes to chat, log, or grid.
+* **No file output:** Results can go to chat, log, the grid or an in-memory result channel.
 * **No command line:** Test selection is determined by what is in global scope, not by command line pattern matching.
 * **MoonSharp sandbox:** No `io.open`, `os.exit`, or real `os.getenv` support. Additionally, there is no per character output via `io.stdout.write()`.
 * **Coroutine runner:** Test runner yields to TTS to allow GUI and text window updates.
@@ -635,6 +644,3 @@ If you opt for Approach 2, don't fall into the trap of asserting the same things
 ---
 
 ## Happy testing 🎲
-
----
-#3488443936
