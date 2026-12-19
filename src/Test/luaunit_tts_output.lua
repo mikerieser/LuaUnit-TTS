@@ -11,6 +11,7 @@ local M = require("Test.luaunit")
     * chat: ChatOutput (default: enabled) uses verbose output in TAP format to the chat window.
     * log: LogOutput (default: enabled) uses low verbosity output in TEXT format to the system console.
     * grid: GridOutput (default: enabled if gridOwner exists) uses a clickable GUI grid to show test results.
+    * gridClickFormat: PRETTY uses LuaUnit's prettystr, JSON reports the selected test.
     * colors: color scheme for all outputs (default: see below) can easily be overridden by the user.
     * yieldFrequency: (default: 10) number of tests between each coroutine.yield
 ]]
@@ -18,6 +19,8 @@ local M = require("Test.luaunit")
 TTSOutput = {
     chat = { format = "TAP", verbosity = M.VERBOSITY_VERBOSE },
     log = { format = "TEXT", verbosity = M.VERBOSITY_LOW },
+    gridClickFormat = "PRETTY", -- PRETTY or JSON
+    external = false, -- optional one-shot result channel
     grid = true,
     gridOwner = nil, -- set to the object that owns the UI (usually self)
     yieldFrequency = 10, -- number of tests between each coroutine.yield
@@ -75,23 +78,77 @@ setmetatable(TTSMultiOutput, {
     M.genericOutput (LuaUnit base)
     ├── TTSMultiOutput (TTS port - composite, delegates to children)
     │
-    ├── OUTPUT FORMATTERS (LuaUnit base - what to output)
+    ├── OUTPUT FORMATTERS (what to output)
     │   ├── M.TextOutput (human readable format)
-    │   └── M.TapOutput (human/machine readable format)
+    │   ├── M.TapOutput (human/machine readable format)
+    │   └── JsonOutput (structured suite summary)
     │
     ├── OUTPUT DECORATORS (TTS port - where to output)
     │   ├── ChatOutput (decorates any formatter with colored output to chat window)
     │   └── LogOutput (decorates any formatter with output to system console)
     │
     ├── DIRECT OUTPUTS (TTS port - special destinations)
-    │   └── GridOutput (visual GUI grid, subclasses genericOutput directly)
+    │   ├── GridOutput (visual results and test details on click)
+    │   └── ExternalOutput (retained suite result for automation)
     │
     └── YieldOutput (TTS port - controls coroutine yieldFrequency)
 ────────────────────────────────────────────────────────────────────────────]] --
 
+-- Snapshot finalized LuaUnit counts without retaining the runner or test nodes.
+local function diagnostic(node)
+    return { name = node.testName, message = tostring(node.msg or ""),
+             trace = tostring(node.stackTrace or "") }
+end
+
+local function testSummary(node)
+    return { name = node.testName, status = node.status }
+end
+
+local function details(nodes)
+    local list = {}
+    for i, node in ipairs(nodes) do
+        list[i] = diagnostic(node)
+    end
+    return list
+end
+
+local function formatResult(counts, summaryOnly)
+    local result = {
+        success = counts.successCount,
+        failure = counts.failureCount,
+        error = counts.errorCount,
+        skipped = counts.skippedCount,
+        total = counts.runCount + counts.skippedCount
+    }
+    if not summaryOnly then
+        result.failures = details(counts.failedTests)
+        result.errors = details(counts.errorTests)
+    end
+    return result
+end
+
+local JsonOutput = { new = M.genericOutput.new }
+
+-- Emit one complete JSON value, without the text emitter's line processing.
+function JsonOutput:endSuite()
+    if self.verbosity == M.VERBOSITY_QUIET then return end
+    local report = formatResult(self.result, self.verbosity <= M.VERBOSITY_LOW)
+    if report.failure == 0 then report.failures = nil end
+    if report.error == 0 then report.errors = nil end
+    if self.verbosity >= M.VERBOSITY_VERBOSE then
+        report.tests = {}
+        for i, node in ipairs(self.result.allTests) do
+            report.tests[i] = testSummary(node)
+        end
+    end
+    self:flush(JSON.encode(report))
+end
+
+local formatters = { TAP = M.TapOutput, TEXT = M.TextOutput, JSON = JsonOutput }
+
 local FormatterDecorator = {}
 function FormatterDecorator._init(decorator, runner, colors, config)
-    local formatter = (config.format == "TAP") and M.TapOutput or M.TextOutput
+    local formatter = formatters[config.format] or M.TextOutput
     local self = formatter.new(runner)
     
     self.colors = colors or TTSOutput.colors
@@ -123,9 +180,9 @@ local function statusColor(colors, status)
 end
 
 --[[────────────────────────────────────────────────────────────────────────────
-    ChatOutput: Colored chat window output wrapping TextOutput or TapOutput formatting
+    ChatOutput: Colored chat window output wrapping a configured formatter
 ────────────────────────────────────────────────────────────────────────────]] --
---- @class ChatOutput wraps either TextOutput or TapOutput
+--- @class ChatOutput wraps a configured formatter
 local ChatOutput = { __class__ = "ChatOutput" }
 ChatOutput.__index = ChatOutput
 
@@ -140,9 +197,9 @@ function ChatOutput:flush(line)
 end
 
 --[[────────────────────────────────────────────────────────────────────────────
-    LogOutput: System console output wrapping TextOutput or TapOutput formatting
+    LogOutput: System console output wrapping a configured formatter
 ────────────────────────────────────────────────────────────────────────────]] --
---- @class LogOutput wraps either TextOutput or TapOutput
+--- @class LogOutput wraps a configured formatter
 local LogOutput = { __class__ = "LogOutput" }
 LogOutput.__index = LogOutput
 
@@ -153,6 +210,83 @@ end
 function LogOutput:flush(line)
     log(line)
 end
+
+-- ExternalOutput: retain one structured result for polling.
+-- One retained record per invocation. Readers can keep the same table while polling.
+local ResultStore = {}
+
+function ResultStore.new(runId, suite, scope)
+    assert(type(runId) == "string" and runId ~= "", "missing runId")
+    assert(type(suite) == "string" and suite ~= "", "missing suite")
+    assert(type(scope) == "string" and scope ~= "", "missing scope")
+    return {
+        protocol = "luaunit-tts", version = 1, runId = runId,
+        suite = suite, scope = scope, status = "pending"
+    }
+end
+
+function ResultStore.read(record, id, name)
+    if id == record.runId and name == record.suite then return record end
+end
+
+function ResultStore.complete(record, fields)
+    if record.status ~= "pending" then return end
+    for key, value in pairs(fields) do record[key] = value end
+    record.status = "completed"
+end
+
+function ResultStore.cancel(record)
+    if record.status == "pending" then record.status = "cancelled" end
+end
+
+-- The composite calls this channel after the other outputs finish.
+local ExternalOutput = {}
+ExternalOutput.__index = ExternalOutput
+
+function ExternalOutput.new(runId, suite, scope)
+    return setmetatable({ result = ResultStore.new(runId, suite, scope) }, ExternalOutput)
+end
+
+function ExternalOutput:read(id, name)
+    return ResultStore.read(self.result, id, name)
+end
+
+function ExternalOutput:attach(root, runner, config)
+    assert(not self.config and self.result.status == "pending", "channel already used")
+    self.config = config
+    self.counts = runner.result
+    root:add(self)
+end
+
+local function release(channel)
+    local config = channel.config
+    if config and config.external == channel then config.external = false end
+    channel.config, channel.counts = nil, nil
+end
+
+function ExternalOutput:endSuite()
+    if not self.counts then return end
+    ResultStore.complete(self.result, formatResult(self.counts))
+    release(self)
+end
+
+function ExternalOutput:cancel()
+    ResultStore.cancel(self.result)
+    release(self)
+end
+
+-- Convenience API for callers that retain only the read and cancel closures.
+function ExternalOutput.arm(output, runId, suite, scope)
+    assert(not output.external, "suite already armed")
+    local channel = ExternalOutput.new(runId, suite, scope)
+    output.external = channel
+    return function(id, name) return channel:read(id, name) end, function()
+        channel:cancel()
+        if output.external == channel then output.external = false end
+    end
+end
+
+TTSOutput.ExternalOutput = ExternalOutput
 
 --[[────────────────────────────────────────────────────────────────────────────
     GridOutput: Grid-based UI output for TTS
@@ -300,7 +434,17 @@ function onTestSquareClick(_, _, id)
         return
     end
     
-    printToAll(M.prettystr(node), Color.fromHex(TTSOutput.colors[node.status] or TTSOutput.colors.UNKNOWN))
+    local text
+    if TTSOutput.gridClickFormat == "JSON" then
+        local test = diagnostic(node)
+        test.status = node.status
+        if test.message == "" then test.message = nil end
+        if test.trace == "" then test.trace = nil end
+        text = JSON.encode(test)
+    else
+        text = M.prettystr(node)
+    end
+    printToAll(text, Color.fromHex(TTSOutput.colors[node.status] or TTSOutput.colors.UNKNOWN))
 end
 
 function GridOutput.new(runner, config)
@@ -406,6 +550,10 @@ function buildTTSOutput(runner, config)
         root:add(YieldOutput.new(config.yieldFrequency))
     end
     
+    -- Publish only after all other children, including the final yield.
+    if config.external then
+        config.external:attach(root, runner, config)
+    end
     return root
 end
 
