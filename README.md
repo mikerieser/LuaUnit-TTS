@@ -26,7 +26,7 @@ All the Lua files and this document assume the following folder structure under 
 ```
 Test/                      # Top-level test directory
 ├── luaunit.lua            # Core LuaUnit framework (minimally patched for TTS)
-├── luaunit_tts_env.lua    # TTS/MoonSharp sandbox stubs for os/io/print (needed by TTS runner)
+├── luaunit_tts_env.lua    # TTS/MoonSharp sandbox stubs for os/io (needed by TTS runner)
 ├── luaunit_tts_output.lua # TTS output handlers (needed by TTS runner)
 ├── luaunit_tts.lua        # TTS runner, 1-line require(), includes everything above
 └── TestMain.lua           # Example test runner script
@@ -223,7 +223,48 @@ end
 
 ## Output Configuration
 
-LuaUnit-TTS supports **three output channels**: Chat, Log, Grid. All enabled by default.
+LuaUnit-TTS enables Chat, Log and Grid by default. The optional [ExternalOutput](EXTERNAL_OUTPUT.md) channel exposes structured results for automation.
+
+LuaUnit-TTS preserves the script's `print` function. Native TTS print is
+host-only. To share a diagnostic with other developers, use `printToAll`
+or enable ChatOutput for the suite. Text and TAP output expand tabs to
+eight-column stops in both chat and log. The stdout shim buffers partial
+writes separately, so finish them with a newline before using `print`.
+
+### Grid clicks
+
+Clicking a test square sends LuaUnit's `prettystr(node)` to chat by default.
+Set the click format independently of the chat and log suite summaries.
+
+```lua
+lu.LuaUnit.outputType.gridClickFormat = "JSON"    -- or "PRETTY" (default)
+```
+
+JSON includes the selected test's name and status, plus message and trace
+when available. The button color and the status color in chat stay the same.
+
+### JSON summaries
+
+Choose JSON independently for either destination. Each enabled channel
+writes one compact JSON object at suite completion.
+
+```lua
+local output = lu.LuaUnit.outputType
+output.chat = { format = "JSON", verbosity = lu.VERBOSITY_LOW }
+output.log = { format = "JSON", verbosity = lu.VERBOSITY_DEFAULT }
+```
+
+| Verbosity | JSON output |
+| --- | --- |
+| QUIET | No message |
+| LOW | Total, success, failure, error and skipped counts |
+| DEFAULT | Counts plus nonempty failure and error lists with diagnostics |
+| VERBOSE | Also includes each test name and status |
+
+Use LOW for large suites in chat. The shared formatter also supplies
+ExternalOutput, which keeps its versioned record and correlation fields
+regardless of chat and log settings. Chat and log summaries are diagnostic.
+Run `lua json_output_test.lua` from the repository root for channel checks.
 
 ### Channel defaults
 
@@ -231,6 +272,7 @@ LuaUnit-TTS supports **three output channels**: Chat, Log, Grid. All enabled by 
 lu.LuaUnit.outputType.chat = { format = "TAP",   verbosity = lu.VERBOSITY_VERBOSE }
 lu.LuaUnit.outputType.log  = { format = "TEXT",  verbosity = lu.VERBOSITY_LOW }
 lu.LuaUnit.outputType.gridOwner = self  -- (usually the test object)
+lu.LuaUnit.outputType.external = false  -- opt in separately for each run
 ```
 
 **Disabling channels:** (improves performance)
