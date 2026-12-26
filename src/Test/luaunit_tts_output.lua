@@ -15,7 +15,7 @@ local M = require("Test.luaunit")
     * colors: color scheme for all outputs (default: see below) can easily be overridden by the user.
     * yieldFrequency: (default: 10) number of tests between each coroutine.yield
 ]]
-M.TTS_VERSION = "2.0.0"
+M.TTS_VERSION = "2.0.1"
 
 --- @class TTSOutput: genericOutput
 TTSOutput = {
@@ -331,7 +331,7 @@ local function buildGridUI(originPos)
                     tag = "Button",
                     attributes = {
                         id = "CloseButton",
-                        text = "✕",
+                        text = "X", -- Some TTS fonts omit the Unicode cross.
                         width = "60",
                         height = "60",
                         position = "280 305 0", -- Adjusted for upper-right corner

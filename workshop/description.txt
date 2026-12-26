@@ -1,14 +1,10 @@
-Run Lua unit tests inside Tabletop Simulator. This interactive demo includes the scripts and needs no external runner or editor.
+A ship has 3 health and takes 5 damage. Should it have -2 health left? See how LuaUnit-TTS catches a mistake in a game rule.
 
-Pick up a checker, drop it and wait for it to settle. Try one at a time.
+Drop the white checker and click the red square. The rule says health should stop at 0. The example subtracts all 5 points, so the test fails. One failure, one error and one skip are deliberate.
 
-Red runs tests on the object and shows the grid on the checker.
-White runs Global tests and shows the grid on screen.
-Black runs Global tests and shows the grid on the checker.
+Try one checker at a time. White runs Global tests on screen. Black puts the same Global results on the checker. Red runs object tests and shows JSON when you click a square.
 
-Click a square to inspect the result. Green means success, red means an assertion failed, orange means a runtime error and yellow means skipped. The demo includes one deliberate example of each non-passing result.
-
-For mod creators, LuaUnit-TTS supports coroutine-based tests, clickable grids, text, TAP and JSON summaries, and optional structured results for automation.
+Open Getting Started on the table. Page 3 shows the rule and its test. Page 4 shows how to put a test on a checker in your own mod.
 
 Source code, setup and examples
 https://github.com/mikerieser/LuaUnit-TTS

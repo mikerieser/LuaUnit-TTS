@@ -4,6 +4,20 @@ The [Steam Workshop item](https://steamcommunity.com/sharedfiles/filedetails/?id
 has Workshop ID `3488443936`. Keep this ID when releasing updates so subscribers
 receive the new version.
 
+## What visitors see
+
+The white checker runs [a ship damage example](Damage.lua). The first row
+starts with a normal hit, a deliberately broken zero-health rule, a missing
+argument and a skipped shield rule. The next 100 tests cover ordinary hits.
+The [four-page guide](Getting-Started.pdf) explains the grid and includes a
+standalone checker example. The public demo makes no update check.
+
+To revise the guide, run `python getting_started.py` from this folder with
+Python 3 and ReportLab installed. Render and review all four pages, commit
+and push the PDF, then pin `pdfUrl` in build.cjs to that commit so TTS
+downloads the new file. The builder accepts a previous demo with or without
+the guide. Check the PDF orientation from the white seat.
+
 ## Build a fresh demo
 
 1. Back up any table you want to keep. In TTS, load the subscribed Workshop
@@ -23,7 +37,7 @@ node workshop/build.cjs path/to/original.json path/to/new-demo.json
 3. Load the new file from the TTS Saves folder. Drop red, white and black
    one at a time. Red shows object tests on the checker with JSON clicks.
    White shows Global tests on screen. Black shows Global tests on the
-   checker. Both Global examples use LuaUnit's pretty printer. TestDemo
+   checker. Both Global examples use LuaUnit's pretty printer. TestDamage
    intentionally includes one failed assertion, one runtime error and one
    skipped test. The current example also has 101 successes.
 4. Reload the clean build before uploading. Check Game Info and the
