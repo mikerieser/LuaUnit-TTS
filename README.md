@@ -6,48 +6,7 @@ A drop-in port and extension of [LuaUnit](https://github.com/bluebird75/luaunit)
 
 ---
 
-## Automated runs and version checks
-
-After registering your tests, expose one independent suite per script.
-Use the matching line for each scope.
-
-```lua
--- Global
-beginTests, readSuite = lu.externalSuite("Global", "global", Global)
--- Object
-beginTests, readSuite = lu.externalSuite("Checker", self.getGUID(), self)
-```
-
-Call `beginTests(runId, optionalFilter)` once. Poll `readSuite(runId, suiteName)`
-until completion. Filters match literal substrings of qualified test names.
-Keep callback names clear of the `test` prefix to avoid test discovery.
-
-`lu.TTS_VERSION` identifies the running port. ExternalOutput reports it as
-`frameworkVersion` independently of protocol `version` and upstream LuaUnit.
-The runner can compare this with [VERSION](VERSION) using `ttr --check-updates`.
-The runner makes this request from Node whenever you pass the flag.
-
-For development inside TTS, call `lu.checkForUpdates()` once in the Global
-script's `onLoad`. This asynchronous check contacts raw.githubusercontent.com
-and may prompt for network access. It prints a warning for a newer version or
-an unavailable check. Pass a function to handle warnings instead of `print`.
-Neither check affects test results. Use either check independently. The
-Workshop demo makes no update request by default.
-
-When releasing,
-update both VERSION and the constant in luaunit_tts_output.lua, then run
-`lua external_output_test.lua` to verify they agree.
-
-## Try the Steam Workshop demo
-
-[LuaUnit-TTS on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3488443936) (Workshop ID `3488443936`)
-
-Subscribe, load the demo in Tabletop Simulator and drop one checker at a
-time. Red runs object tests. White and black run Global tests, with the
-grid on screen for white and on the checker for black. Click a square to
-inspect the result. The failure, runtime error and skip are intentional.
-
-## LuaUnit Features
+## LuaUnit-TTS Features
 
 - ✅ **1-line require:** Easy drop-in: `require("Test.luaunit_tts")`
 - 🎨 **Visual grid UI:** Interactive GUI GridLayout test grid
@@ -57,6 +16,28 @@ inspect the result. The failure, runtime error and skip are intentional.
 - ⚠️ **Skip support:** `lu.skip("reason")`
 - 🔍 **Auto-discovers test classes:** Any global table named `Test*`
 - 🔊 **Verbosity modes:** QUIET, LOW, DEFAULT, VERBOSE
+- 🎯 **Global and object tests.** Choose where tests run and where the grid appears independently.
+- ⏳ **Asynchronous tests.** Use `lu.await()` to wait for a frame or a game condition.
+- 💬 **Output formats.** Choose text, TAP or JSON separately for chat and log.
+- 🤖 **AI-assisted development.** An AI coding agent can use [ExternalOutput](EXTERNAL_OUTPUT.md) to see which tests failed, inspect the errors and verify a fix on the next run.
+
+---
+
+## Try the Steam Workshop demo
+
+[Subscribe to LuaUnit-TTS](https://steamcommunity.com/sharedfiles/filedetails/?id=3488443936)
+(Workshop ID `3488443936`). Load the demo in TTS and drop one checker at a time.
+You can try it without an editor or an external test runner.
+
+| Drop this checker | Where the tests run | Where the grid appears |
+| --- | --- | --- |
+| Red | Object script | On the red checker |
+| White | Global script | On screen |
+| Black | Global script | On the black checker |
+
+Green means a test passed. The demo deliberately includes a failed assertion
+(red), a runtime error (orange) and a skipped test (yellow). Click the red
+square to compare the expected and actual values.
 
 ---
 
@@ -72,6 +53,12 @@ Test/                      # Top-level test directory
 ├── luaunit_tts.lua        # TTS runner, 1-line require(), includes everything above
 └── TestMain.lua           # Example test runner script
 ```
+
+Copy the four framework files beginning with `luaunit` from [src/Test](src/Test)
+to `Test/` under your Lua source root. To run the Quick Start example below,
+also copy `TestMain.lua`, `TestDemo.lua` and `TestSpawn.lua` from the same folder.
+The example includes deliberate failures and spawns a test object, so use a
+development save.
 
 ---
 
@@ -165,6 +152,12 @@ end
     * ✅ TestMath = require("Test.TTS_lib.TestMath") — works
     * ❌ local TestMath = require(...) — ignored, again the issue is not with require, but with local, which prevents the table from being added to _G
 
+### Organize your tests
+
+Each TTS script has its own globals. Register a test class in the script
+where you want it to run. A global name on a checker belongs to that checker.
+The same pattern works in Global.
+
 The following also works if it's used as follows. Assume the following is in a file named `Add.lua`.
 
 ```lua
@@ -185,10 +178,14 @@ local lu = require("Test.luaunit_tts")  -- need the runner, so we require the `_
 
 _G.TestAdd = require("Add")             -- assign the table to a global scoped key
 
-lu.LuaUnit.run()
+lu.LuaUnit:run()
 ```
 
 The variable assigned in `_G` doesn’t need to match the returned table name. What matters is the key. This is valid because `_G.TestAdd` begins with `Test` and is in global scope even though the file returns a local table named `T`.
+
+To reuse the module above in the [automation examples](EXTERNAL_OUTPUT.md),
+save it as `Test/TestMath.lua` and register it with
+`TestMath = require("Test.TestMath")`.
 
 **Pattern for TestMain.lua:**
 
@@ -226,7 +223,7 @@ lu.assertEquals(expected, actual)
  
 **Example:**
 ```lua
-lu.assertEquals(4, math.add(2,2))
+lu.assertEquals(4, 2 + 2)
 ```
 
 > **Tip:** LuaUnit does a nice job comparing tables for equality.
@@ -264,7 +261,9 @@ end
 
 ## Output Configuration
 
-LuaUnit-TTS enables Chat, Log and Grid by default. The optional [ExternalOutput](EXTERNAL_OUTPUT.md) channel exposes structured results for automation.
+LuaUnit-TTS enables Chat, Log and Grid by default. The optional fourth
+channel, [ExternalOutput](EXTERNAL_OUTPUT.md), retains structured results
+for automation.
 
 LuaUnit-TTS preserves the script's `print` function. Native TTS print is
 host-only. To share a diagnostic with other developers, use `printToAll`
@@ -313,7 +312,6 @@ Run `lua json_output_test.lua` from the repository root for channel checks.
 lu.LuaUnit.outputType.chat = { format = "TAP",   verbosity = lu.VERBOSITY_VERBOSE }
 lu.LuaUnit.outputType.log  = { format = "TEXT",  verbosity = lu.VERBOSITY_LOW }
 lu.LuaUnit.outputType.gridOwner = self  -- (usually the test object)
-lu.LuaUnit.outputType.external = false  -- opt in separately for each run
 ```
 
 **Disabling channels:** (improves performance)
@@ -328,7 +326,7 @@ lu.LuaUnit.outputType.grid = false
 
 ```lua
 lu.LuaUnit.outputType.chat.format = "TEXT"
-lu.LuaUnit.verbosity = lu.VERBOSITY_LOW
+lu.LuaUnit.outputType.chat.verbosity = lu.VERBOSITY_LOW
 ```
 
 **Customizing colors:**
@@ -482,11 +480,11 @@ while you wait.
 ```lua
 function TestDoor:testAutoClose()
     -- wait 1 frames 
-    await(0)
+    lu.await(0)
     lu.assertTrue(door.isClosed)
     
     -- now wait until the “locked” flag is set
-    await(function() return door.isLocked end)
+    lu.await(function() return door.isLocked end)
     lu.assertTrue(door.isLocked)
 end
 ```
@@ -499,7 +497,7 @@ As this port is new, there isn't a lot of prior history that can be offered, but
 
 ### Arrange, Act, Assert
 
-A common skeleton for test methods are three clear steps:
+Structure each test around one observable behavior.
 
 1. **Arrange** – set up any data or objects you need.
 2. **Act**     – invoke the method or function under test.
@@ -541,7 +539,7 @@ What's being asserted in the test and the name of the test should feel related. 
          local spawner = Spawner.new()
          local obj = spawner:spawn("ObjectUnderTest")
      
-         lu.await(function() return self.obj.resting end)
+         lu.await(function() return obj.resting end)
    
          lu.assertEquals(origin, obj.getPosition())
      end
@@ -598,7 +596,7 @@ function TestSpawner:test_object_should_be_half_scale()
 end
 ```
 
-Benefit: each test is tiny and low‐risk—if one behavior breaks, the tests tell you exactly which behvavior you broke.
+Benefit: each test is tiny and low‐risk—if one behavior breaks, the tests tell you exactly which behavior you broke.
 
 #### Approach 2: Single‐block assertions all inside one `test` method
 
@@ -650,11 +648,39 @@ If you opt for Approach 2, don't fall into the trap of asserting the same things
 
 ---
 
+## Testing with an AI coding agent
+
+You and an AI coding agent can run the same tests. Drop the checker to
+inspect the grid yourself. An agent can use the [suite callbacks](EXTERNAL_OUTPUT.md)
+to run a focused test, read the failure, make a change and rerun the test.
+
+JSON is a format you can choose for chat, log and grid clicks. ExternalOutput
+keeps a structured record in memory with the run ID, suite, scope and completion
+status. That lets an agent verify the result of its own run even when chat and
+log output are disabled. Other tools can use the same record.
+
+See [Working with a coding agent](AGENTS.md) for a development workflow and
+verification checklist.
+
+## Optional update check
+
+To check for updates during development, add `lu.checkForUpdates()` to your
+existing Global `onLoad` function after importing `Test.luaunit_tts` as `lu`.
+It reads [VERSION](VERSION) from raw.githubusercontent.com asynchronously.
+TTS may ask for network permission. The check prints a warning if the installed
+version is older or the lookup fails. It never changes test results.
+Pass a function to handle warnings in place of `print`.
+
+Use `lu.TTS_VERSION` to read the installed version offline. The Workshop demo
+makes no update request by default.
+
+---
+
 ## Differences With Upstream LuaUnit
 
 * **No JUnit XML Output:** TTS does not support file I/O.
 * **No file output:** Results can go to chat, log, the grid or an in-memory result channel.
-* **No command line:** Test selection is determined by what is in global scope, not by command line pattern matching.
+* **Test selection** uses globals in the current script. Automated runs can filter the discovered tests by name.
 * **MoonSharp sandbox:** No `io.open`, `os.exit`, or real `os.getenv` support. Additionally, there is no per character output via `io.stdout.write()`.
 * **Coroutine runner:** Test runner yields to TTS to allow GUI and text window updates.
 * **assertEquals(expected, actual):** This assertion order matches xUnit conventions.
